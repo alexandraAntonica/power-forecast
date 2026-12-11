@@ -8,6 +8,9 @@ from pyspark.sql import SparkSession
 from power_forecast import pipeline
 from power_forecast.config.settings import PathsSettings, Settings, get_settings
 from power_forecast.features.feature_engineering import MAX_HORIZON
+from power_forecast.models import train
+from power_forecast.models.model_store import latest_folder, read_metadata
+from tests.unit.test_train import TINY_CANDIDATES, synthetic_features
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
 RAW_HEADER = (
@@ -102,6 +105,28 @@ def test_preprocess_then_features_write_both_tables(settings: Settings, spark: S
     assert features.count() == hours * MAX_HORIZON
 
 
+# ---------- training ----------
+
+
+def test_run_training_saves_and_promotes_a_model(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(train, "CANDIDATES", TINY_CANDIDATES)
+    settings.paths.features.parent.mkdir(parents=True)
+    synthetic_features().to_parquet(settings.paths.features)
+
+    folder = pipeline.run_training(settings)
+
+    assert latest_folder(settings.paths.models) == folder
+    meta = read_metadata(folder)
+    assert meta["app_env"] == "test"
+    assert meta["dataset_sha256"] == settings.dataset.sha256
+    assert meta["best_candidate"] in TINY_CANDIDATES
+
+
+def test_training_needs_the_feature_table(settings: Settings) -> None:
+    with pytest.raises(FileNotFoundError, match="'features' step"):
+        pipeline.run_training(settings)
+
+
 # ---------- dispatch and command line ----------
 
 
@@ -110,6 +135,7 @@ def test_run_step_starts_spark_only_when_needed(settings: Settings, monkeypatch:
     monkeypatch.setattr(pipeline, "run_download", lambda s: ran.append("download"))
     monkeypatch.setattr(pipeline, "run_preprocessing", lambda s, spark: ran.append(f"preprocess:{spark}"))
     monkeypatch.setattr(pipeline, "run_feature_engineering", lambda s, spark: ran.append(f"features:{spark}"))
+    monkeypatch.setattr(pipeline, "run_training", lambda s: ran.append("train"))
     started: list[str] = []
 
     def spark_factory() -> str:
@@ -119,13 +145,13 @@ def test_run_step_starts_spark_only_when_needed(settings: Settings, monkeypatch:
     for step in pipeline.STEPS:
         pipeline.run_step(step, settings, spark_factory)  # type: ignore[arg-type]
 
-    assert ran == ["download", "preprocess:session", "features:session"]
-    assert started == ["spark", "spark"]  # not for the download
+    assert ran == ["download", "preprocess:session", "features:session", "train"]
+    assert started == ["spark", "spark"]  # not for download or train
 
 
 def test_run_step_rejects_unknown_steps(settings: Settings) -> None:
     with pytest.raises(ValueError, match="Unknown step"):
-        pipeline.run_step("train", settings, lambda: None)  # type: ignore[arg-type,return-value]
+        pipeline.run_step("deploy", settings, lambda: None)  # type: ignore[arg-type,return-value]
 
 
 @pytest.mark.parametrize(("argument", "expected"), [("features", ["features"]), ("all", list(pipeline.STEPS))])

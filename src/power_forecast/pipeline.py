@@ -1,6 +1,6 @@
 """Run the data pipeline one step at a time: ``python -m power_forecast.pipeline <step>``.
 
-Steps, in order: ``download`` -> ``preprocess`` -> ``features`` (or ``all``). Each step reads the
+Steps, in order: ``download`` -> ``preprocess`` -> ``features`` -> ``train`` (or ``all``). Each step reads the
 previous step's output from disk and writes its own, so a failed step can be rerun on its own.
 All paths come from the settings of the current ``APP_ENV``. Airflow runs each step as one task
 in the trainer image; locally, ``make dataset`` runs them all.
@@ -11,17 +11,20 @@ import logging
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+import pandas as pd
 from pyspark.sql import DataFrame, SparkSession
 
 from power_forecast.cleaning.preprocessing import preprocess
 from power_forecast.config.settings import Settings, get_settings
 from power_forecast.features.feature_engineering import build_features
 from power_forecast.io.download import download_file, extract_zip
+from power_forecast.models.model_store import promote_if_better, save_model
+from power_forecast.models.train import train_and_evaluate
 from power_forecast.spark import get_spark
 
 logger = logging.getLogger(__name__)
 
-STEPS = ("download", "preprocess", "features")
+STEPS = ("download", "preprocess", "features", "train")
 
 
 def _require(path: Path, step: str) -> None:
@@ -56,14 +59,42 @@ def run_feature_engineering(settings: Settings, spark: SparkSession) -> DataFram
     return spark.read.parquet(str(paths.features))
 
 
+def run_training(settings: Settings) -> Path:
+    """Feature table -> trained forecaster in a new versioned folder; promoted if more accurate."""
+    paths = settings.paths
+    _require(paths.features, "features")
+    result = train_and_evaluate(pd.read_parquet(paths.features), settings.training)
+    metadata = {
+        "app_env": settings.env,
+        "best_candidate": result.best_candidate,
+        "params": result.forecaster.params,
+        "validation_scores": result.validation_scores,
+        "test_metrics": result.test_metrics,
+        "rows": result.rows,
+        "features": result.forecaster.features,
+        "train_end": settings.training.train_end.isoformat(),
+        "validation_end": settings.training.validation_end.isoformat(),
+        "dataset_sha256": settings.dataset.sha256,
+    }
+    folder = save_model(result.forecaster, metadata, paths.models)
+    promote_if_better(paths.models, folder)
+    model, baseline = result.test_metrics["model"]["energy"]["mae"], result.test_metrics["baseline"]["energy"]["mae"]
+    logger.info(
+        "Saved %s (%s): test energy MAE %.3f kWh vs baseline %.3f", folder, result.best_candidate, model, baseline
+    )
+    return folder
+
+
 def run_step(step: str, settings: Settings, spark_factory: Callable[[], SparkSession]) -> None:
-    """Run one step. Spark is only started for the steps that need it."""
+    """Run one step of the pipeline."""
     if step == "download":
         run_download(settings)
     elif step == "preprocess":
         run_preprocessing(settings, spark_factory())
     elif step == "features":
         run_feature_engineering(settings, spark_factory())
+    elif step == "train":
+        run_training(settings)
     else:
         raise ValueError(f"Unknown step {step!r}; expected one of {STEPS}")
 

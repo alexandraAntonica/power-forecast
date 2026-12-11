@@ -16,6 +16,7 @@ dependencies = [
     "pandas>=3.1.2",
     "prometheus-client>=0.26.0",
     "prometheus-flask-exporter>=0.23.2",
+    "pyarrow>=26.0.1",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "pyspark>=4.3.0",

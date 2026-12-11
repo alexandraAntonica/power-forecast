@@ -1,4 +1,4 @@
-.PHONY: install lint format typecheck test check dataset
+.PHONY: install lint format typecheck test check pipeline
 
 install:
 	uv sync
@@ -18,5 +18,5 @@ test:
 
 check: lint typecheck test
 
-dataset:
+pipeline:
 	uv run python -m power_forecast.pipeline all
