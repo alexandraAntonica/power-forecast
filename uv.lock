@@ -2075,6 +2075,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyspark" },
+    { name = "pyyaml" },
     { name = "scikit-learn" },
 ]
 
@@ -2102,6 +2103,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "pyspark", specifier = ">=4.3.0" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "scikit-learn", specifier = ">=1.9.1" },
 ]
 

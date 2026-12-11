@@ -19,6 +19,7 @@ dependencies = [
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "pyspark>=4.3.0",
+    "pyyaml>=6.0.4",
     "scikit-learn>=1.9.1",
 ]
 
