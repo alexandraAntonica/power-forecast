@@ -56,7 +56,7 @@ def run_feature_engineering(settings: Settings, spark: SparkSession) -> DataFram
     features = build_features(spark.read.parquet(str(paths.hourly)), training=True)
     features.write.mode("overwrite").parquet(str(paths.features))
     logger.info("Wrote feature table to %s", paths.features)
-    return spark.read.parquet(str(paths.features))
+    return features
 
 
 def run_training(settings: Settings) -> Path:

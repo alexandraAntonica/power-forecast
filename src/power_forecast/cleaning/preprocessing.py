@@ -151,8 +151,11 @@ def preprocess(
     output_path: Path | str,
     config: PreprocessingConfig | None = None,
 ) -> DataFrame:
-    """Read the raw file, build the hourly table, write it as Parquet and return it."""
+    """Read the raw file, build the hourly table, write it as Parquet and return it.
+
+    Not read back from disk: on Docker Desktop a new file can take a moment to become visible.
+    """
     hourly = minutes_to_hourly(parse_timestamps(read_raw(spark, raw_path)), config)
     hourly.write.mode("overwrite").parquet(str(output_path))
     logger.info("Wrote hourly table to %s", output_path)
-    return spark.read.parquet(str(output_path))
+    return hourly
