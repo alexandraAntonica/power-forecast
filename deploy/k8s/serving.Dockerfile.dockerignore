@@ -1,0 +1,3 @@
+# Build context for serving.Dockerfile: only the trained models.
+*
+!models
