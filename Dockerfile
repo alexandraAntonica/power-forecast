@@ -1,4 +1,3 @@
-# (docker run ... python -m power_forecast.pipeline <step>).
 FROM python:3.13-slim 
 
 # Java runs Spark; libgomp1 lets LightGBM use several CPU cores.
