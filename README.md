@@ -83,8 +83,9 @@ make down        # stops them
 | Grafana | http://localhost:3000 |
 
 **Train with Airflow:** open Airflow, select `power_forecast_training` and press the trigger (▶) button.
-The four steps run one after another in containers of the project's image. When a new model is promoted,
-restart the API to load it: `docker compose restart api`.
+The four steps run one after another in containers of the project's image. They keep their data and models
+in two Docker volumes, `power-forecast-data` and `power-forecast-models`, which the API reads too.
+When a new model is promoted, restart the API to load it: `docker compose restart api`.
 
 **Integration tests** (with the stack running):
 
@@ -94,11 +95,11 @@ make test-integration
 
 ## Deploy the API to Kubernetes
 
-Kubernetes runs a serving image: the project image plus the trained models in `models/`.
-Build it after training, and again after each new model:
+Kubernetes runs a serving image: the project image plus the trained models.
+Build it after training with Airflow, and again after each new model (the stack must be running):
 
 ```bash
-docker compose build api                                                   # the project image
+docker compose cp api:/app/models .                                        # models from the volume to models/
 docker build -f deploy/k8s/serving.Dockerfile -t power-forecast-serving .   # + the models
 kubectl apply -f deploy/k8s
 kubectl get pods          # wait for two pods at 1/1 Running

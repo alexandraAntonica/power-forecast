@@ -1,30 +1,16 @@
 """Training pipeline: each step runs in its own container of the power-forecast image."""
 
-import socket
 from datetime import datetime, timedelta
 
-import docker
 from airflow.providers.docker.operators.docker import DockerOperator
 from airflow.sdk import DAG
 from docker.types import Mount
 
-
-def project_dir_seen_by_docker() -> str:
-    """The project folder as Docker sees it: the parent of the folder mounted as this container's DAG folder.
-
-    Docker mounts folders by its own path for them, which differs per OS (macOS, Linux, Windows/WSL),
-    so we ask Docker instead of assuming a path.
-    """
-    this_container = docker.from_env().containers.get(socket.gethostname())
-    dags = next(m["Source"] for m in this_container.attrs["Mounts"] if m["Destination"] == "/opt/airflow/dags")
-    return dags.rstrip("/").rsplit("/", 1)[0]
-
-
-PROJECT_DIR = project_dir_seen_by_docker()
-
+# Named Docker volumes (declared in docker-compose.yaml) instead of host folders:
+# no host path is needed, so the pipeline runs the same on macOS, Linux and Windows.
 MOUNTS = [
-    Mount(source=f"{PROJECT_DIR}/data", target="/app/data", type="bind"),
-    Mount(source=f"{PROJECT_DIR}/models", target="/app/models", type="bind"),
+    Mount(source="power-forecast-data", target="/app/data", type="volume"),
+    Mount(source="power-forecast-models", target="/app/models", type="volume"),
 ]
 
 

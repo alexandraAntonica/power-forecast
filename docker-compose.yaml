@@ -8,7 +8,7 @@ services:
       APP_ENV: acc
       PF_SPARK__DRIVER_MEMORY: 2g  # one API container needs less than a training run
     volumes:
-      - ./models:/app/models:ro    # trained models from the pipeline; read-only for the API
+      - models:/app/models:ro  # trained models from the Airflow pipeline; read-only for the API
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
@@ -72,3 +72,10 @@ services:
     depends_on:
       prometheus:
         condition: service_healthy
+
+# Named volumes shared by the API and the Airflow pipeline steps (see pipelines/training_dag.py).
+volumes:
+  data:
+    name: power-forecast-data
+  models:
+    name: power-forecast-models
