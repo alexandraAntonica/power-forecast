@@ -1,0 +1,12 @@
+# One address for both replicas; Docker Desktop exposes it on localhost:8001.
+apiVersion: v1
+kind: Service
+metadata:
+  name: power-forecast-api
+spec:
+  type: LoadBalancer
+  selector:
+    app: power-forecast-api
+  ports:
+    - port: 8001  # 8000 is taken by the Compose API
+      targetPort: 8000

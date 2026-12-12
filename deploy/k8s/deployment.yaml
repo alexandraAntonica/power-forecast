@@ -1,0 +1,58 @@
+# The API in production: 2 replicas of the image built with Docker (no registry).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: power-forecast-api
+  labels:
+    app: power-forecast-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: power-forecast-api
+  template:
+    metadata:
+      labels:
+        app: power-forecast-api
+    spec:
+      containers:
+        - name: api
+          image: power-forecast:latest
+          imagePullPolicy: Never  # use the local image built by `docker compose build`
+          ports:
+            - containerPort: 8000
+          env:
+            - name: APP_ENV
+              value: prod
+            - name: PF_SPARK__DRIVER_MEMORY
+              value: 1g  # prod.yaml's 4g is sized for training; one API pod needs less
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          readinessProbe:  # no traffic until the model is loaded
+            httpGet:
+              path: /ready
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:  # restart the pod if the API stops answering
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 3
+          volumeMounts:
+            - name: models
+              mountPath: /app/models
+              readOnly: true
+      volumes:
+        - name: models  # trained models written by the Airflow pipeline
+          hostPath:
+            # Docker Desktop's node sees the Mac's /Users under /host_mnt
+            path: /host_mnt/Users/alexandra/power-forecast/models
+            type: Directory
