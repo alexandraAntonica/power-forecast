@@ -1,0 +1,18 @@
+services:
+  api:
+    build: .
+    image: power-forecast:latest
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: acc
+      PF_SPARK__DRIVER_MEMORY: 2g  # one API container needs less than a training run
+    volumes:
+      - ./models:/app/models:ro    # trained models from the pipeline; read-only for the API
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped

@@ -20,3 +20,12 @@ check: lint typecheck test
 
 pipeline:
 	uv run python -m power_forecast.pipeline all
+
+up:
+	docker compose up -d --build
+
+down:
+	docker compose down
+
+test-integration:
+	uv run pytest -m integration

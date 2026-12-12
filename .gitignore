@@ -224,3 +224,9 @@ __marimo__/
 
 # data
 data/
+
+# Trained models
+models/
+
+# notebooks
+notebooks/
