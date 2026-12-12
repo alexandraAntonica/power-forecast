@@ -1,13 +1,26 @@
 """Training pipeline: each step runs in its own container of the power-forecast image."""
 
-import os
+import socket
 from datetime import datetime, timedelta
 
+import docker
 from airflow.providers.docker.operators.docker import DockerOperator
 from airflow.sdk import DAG
 from docker.types import Mount
 
-PROJECT_DIR = os.environ["HOST_PROJECT_DIR"]
+
+def project_dir_seen_by_docker() -> str:
+    """The project folder as Docker sees it: the parent of the folder mounted as this container's DAG folder.
+
+    Docker mounts folders by its own path for them, which differs per OS (macOS, Linux, Windows/WSL),
+    so we ask Docker instead of assuming a path.
+    """
+    this_container = docker.from_env().containers.get(socket.gethostname())
+    dags = next(m["Source"] for m in this_container.attrs["Mounts"] if m["Destination"] == "/opt/airflow/dags")
+    return dags.rstrip("/").rsplit("/", 1)[0]
+
+
+PROJECT_DIR = project_dir_seen_by_docker()
 
 MOUNTS = [
     Mount(source=f"{PROJECT_DIR}/data", target="/app/data", type="bind"),
@@ -34,6 +47,7 @@ with DAG(
     schedule="@weekly",
     start_date=datetime(2026, 12, 1),
     catchup=False,  # no runs for weeks before the DAG was switched on
+    max_active_runs=1,  # runs share data/ and models/, so they must not overlap
     default_args={"retries": 2, "retry_delay": timedelta(minutes=2)},
 ):
     download = pipeline_step("download")

@@ -6,17 +6,34 @@ Built on the [UCI Individual Household Electric Power Consumption](https://archi
 
 ## Prerequisites
 
-Works on macOS, Linux and Windows. **On Windows, run every command in a WSL2 terminal (Ubuntu)**, not in PowerShell,
-and clone the project inside WSL (e.g. in `~`), not under `/mnt/c`.
+Works on macOS, Linux and Windows.
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/), with at least 8 GB of memory
-  (Settings → Resources) and Kubernetes enabled (Settings → Kubernetes, cluster type **kubeadm**).
-  On Windows, also turn on Settings → Resources → WSL integration for your Ubuntu distribution.
+  and Kubernetes enabled (Settings → Kubernetes, cluster type **kubeadm**)
 - [uv](https://docs.astral.sh/uv/) (installs Python 3.13 and the dependencies)
-- `make` (Ubuntu: `sudo apt install make`)
-- Java 17 or newer, for running Spark locally (macOS: e.g. `brew install openjdk@21`;
-  Ubuntu: `sudo apt install openjdk-21-jre-headless`)
-- macOS only: `libomp`, for LightGBM (`brew install libomp`)
+- `make`
+- Java 17 or newer, for running Spark locally
+- OpenMP, for LightGBM (`libomp` on macOS, `libgomp1` on Linux)
+
+**macOS:** `brew install openjdk@21 libomp`
+
+**Windows:** run everything in a WSL2 terminal (Ubuntu), not in PowerShell.
+
+1. In PowerShell as Administrator: `wsl --install`, restart, then open **Ubuntu** from the Start menu.
+2. Docker Desktop: Settings → General → *Use the WSL 2 based engine*, and Settings → Resources →
+   WSL integration → turn on Ubuntu.
+3. In Ubuntu, then follow the Linux steps below. Clone the project inside Ubuntu (e.g. in `~`), not under `/mnt/c`.
+
+**Linux / Ubuntu (also in WSL):**
+
+```bash
+sudo apt update
+sudo apt install -y make openjdk-17-jre-headless libgomp1
+curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env
+sudo usermod -aG docker $USER    # use Docker without sudo; then open a new terminal
+```
+
+On WSL, "a new terminal" means restarting WSL: `wsl --shutdown` in PowerShell, then open Ubuntu again.
 
 ## Setup
 
@@ -64,8 +81,6 @@ make down        # stops them
 | Prometheus | http://localhost:9090 |
 | Alertmanager | http://localhost:9093 |
 | Grafana | http://localhost:3000 |
-
-Run `make up` from a terminal: Airflow needs the project's folder path from the shell.
 
 **Train with Airflow:** open Airflow, select `power_forecast_training` and press the trigger (▶) button.
 The four steps run one after another in containers of the project's image. When a new model is promoted,

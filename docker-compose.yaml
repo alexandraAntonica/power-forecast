@@ -26,7 +26,6 @@ services:
       _AIRFLOW_DB_MIGRATE: "true"
       AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"  # local demo only: no login
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
-      HOST_PROJECT_DIR: "${PWD:?run docker compose from a bash or zsh terminal, on Windows in WSL}"  # project folder, for the DAG's mounts
     volumes:
       - ./pipelines:/opt/airflow/dags
       - /var/run/docker.sock:/var/run/docker.sock  # lets Airflow start containers of the power-forecast image
