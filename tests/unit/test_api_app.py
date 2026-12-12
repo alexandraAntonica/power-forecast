@@ -7,7 +7,7 @@ from flask.testing import FlaskClient
 
 from power_forecast.api import app as api_module
 from power_forecast.api.app import create_app
-from power_forecast.api.service import Forecast, InsufficientDataError
+from power_forecast.api.service import BASELINE, Forecast, InsufficientDataError
 from power_forecast.config.settings import Settings
 from power_forecast.schemas.api import Reading
 
@@ -168,3 +168,49 @@ def test_create_app_without_a_service_builds_one_from_the_settings(
     create_app(settings=settings)
 
     assert built == ["spark-session"]
+
+
+# ---------- metrics ----------
+
+
+def metrics_text(client: FlaskClient) -> str:
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    return response.get_data(as_text=True)
+
+
+def test_metrics_count_requests_but_not_probes(client: FlaskClient) -> None:
+    client.post("/forecast", json=body())
+    client.get("/health")
+    client.get("/ready")
+
+    text = metrics_text(client)
+
+    assert 'power_forecast_http_request_total{method="POST",status="200"} 1.0' in text
+    assert 'path="/forecast"' in text
+    assert 'path="/health"' not in text
+    assert 'path="/ready"' not in text
+    assert 'power_forecast_model_info{model="2026-12-11T19-00-00"} 1.0' in text
+    assert "power_forecast_baseline_forecasts_total 0.0" in text
+
+
+def test_metrics_count_baseline_forecasts(settings: Settings) -> None:
+    service = FakeService()
+    service.model_name = BASELINE
+    client = create_app(service, settings).test_client()  # type: ignore[arg-type]
+
+    client.post("/forecast", json=body())
+    client.post("/advise", json=body(appliance="tumble_dryer"))
+
+    assert "power_forecast_baseline_forecasts_total 2.0" in metrics_text(client)
+
+
+def test_metrics_count_advice_outcomes(settings: Settings) -> None:
+    safe = create_app(FakeService(), settings).test_client()  # type: ignore[arg-type]
+    unsafe = create_app(FakeService(peak_p90=5.5), settings).test_client()  # type: ignore[arg-type]
+
+    safe.post("/advise", json=body(appliance="tumble_dryer"))
+    unsafe.post("/advise", json=body(appliance="tumble_dryer"))
+
+    assert 'power_forecast_advice_total{outcome="recommended"} 1.0' in metrics_text(safe)
+    assert 'power_forecast_advice_total{outcome="no_safe_start"} 1.0' in metrics_text(unsafe)

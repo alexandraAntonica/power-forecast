@@ -2,7 +2,7 @@
 
 Run with gunicorn: ``gunicorn "power_forecast.api.app:create_app()" --bind 0.0.0.0:8000``.
 Every request body is validated with Pydantic; invalid input gets a 422 with the reasons,
-never a crash (fault tolerance).
+never a crash (fault tolerance). Prometheus metrics are served at ``/metrics``.
 """
 
 import logging
@@ -11,10 +11,12 @@ from typing import Any
 
 from flask import Flask, request
 from flask.typing import ResponseReturnValue
+from prometheus_client import CollectorRegistry, Counter
+from prometheus_flask_exporter import PrometheusMetrics
 from pydantic import ValidationError
 from werkzeug.exceptions import HTTPException
 
-from power_forecast.api.service import Forecast, ForecastService, InsufficientDataError
+from power_forecast.api.service import BASELINE, Forecast, ForecastService, InsufficientDataError
 from power_forecast.config.settings import ApplianceSettings, HouseholdSettings, Settings, get_settings
 from power_forecast.scheduler.advise import advise
 from power_forecast.schemas.api import (
@@ -24,6 +26,7 @@ from power_forecast.schemas.api import (
     ForecastResponse,
     HourForecast,
     Quantiles,
+    Reading,
     RejectedStart,
 )
 from power_forecast.spark import get_spark
@@ -80,6 +83,23 @@ def create_app(service: ForecastService | None = None, settings: Settings | None
         service = ForecastService.from_settings(settings, get_spark(settings.spark, "power-forecast-api"))
     app = Flask(__name__)
 
+    # Metrics: one registry per app, so tests can build several apps.
+    registry = CollectorRegistry()
+    metrics = PrometheusMetrics(
+        app, registry=registry, defaults_prefix="power_forecast", excluded_paths=["/health", "/ready"]
+    )
+    metrics.info("power_forecast_model_info", "Model that answers forecasts", model=service.model_name)
+    baseline_forecasts = Counter(
+        "power_forecast_baseline_forecasts", "Forecasts answered by the baseline instead of a model", registry=registry
+    )
+    advice_outcomes = Counter("power_forecast_advice", "Advice requests by outcome", ["outcome"], registry=registry)
+
+    def run_forecast(readings: list[Reading]) -> Forecast:
+        result = service.forecast(readings)
+        if result.model == BASELINE:
+            baseline_forecasts.inc()
+        return result
+
     @app.get("/health")
     def health() -> ResponseReturnValue:
         """Liveness: the process is up."""
@@ -93,7 +113,7 @@ def create_app(service: ForecastService | None = None, settings: Settings | None
     @app.post("/forecast")
     def forecast() -> ResponseReturnValue:
         body = ForecastRequest.model_validate(_json_body())
-        result = service.forecast(body.readings)
+        result = run_forecast(body.readings)
         response = ForecastResponse(forecast_from=result.forecast_from, model=result.model, hours=_hours(result))
         return response.model_dump(mode="json")
 
@@ -101,8 +121,9 @@ def create_app(service: ForecastService | None = None, settings: Settings | None
     def advise_endpoint() -> ResponseReturnValue:
         body = AdviseRequest.model_validate(_json_body())
         appliance, household = _appliance(body, settings), _household(body, settings)
-        result = service.forecast(body.readings)
+        result = run_forecast(body.readings)
         advice = advise(result.frame[["target_ts", "peak_p90"]], appliance, household, body.deadline)
+        advice_outcomes.labels(outcome="recommended" if advice.start else "no_safe_start").inc()
         response = AdviseResponse(
             appliance=body.appliance,
             start=advice.start,
@@ -133,7 +154,7 @@ def create_app(service: ForecastService | None = None, settings: Settings | None
 
     @app.errorhandler(Exception)
     def internal_error(error: Exception) -> ResponseReturnValue:
-        if isinstance(error, HTTPException):  # 404, 405, ...: keep Flask's own answer
+        if isinstance(error, HTTPException):
             return error
         logger.exception("Unhandled error")
         return {"error": "internal error"}, 500

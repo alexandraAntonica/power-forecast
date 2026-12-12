@@ -1,0 +1,39 @@
+groups:
+  - name: power-forecast-api
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The API is down"
+          description: "Prometheus could not reach {{ $labels.instance }} for 1 minute."
+
+      - alert: ApiServerErrors
+        expr: sum(rate(power_forecast_http_request_total{status=~"5.."}[1m])) > 0
+        for: 1m
+        labels:
+          severity: error
+        annotations:
+          summary: "The API answers with server errors (5xx)"
+          description: "{{ $value | humanize }} server errors per second for 1 minute."
+
+      - alert: ForecastSlow
+        expr: >
+          histogram_quantile(0.95, sum by (le)
+            (rate(power_forecast_http_request_duration_seconds_bucket{path=~"/forecast|/advise"}[5m]))) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Forecasts are slow"
+          description: "95% of /forecast and /advise requests take up to {{ $value | humanize }} s (limit 5 s)."
+
+      - alert: BaselineFallback
+        expr: increase(power_forecast_baseline_forecasts_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Forecasts come from the baseline, not the model"
+          description: "{{ $value | humanize }} forecasts in the last 10 minutes used the baseline: no trained model, or the model failed."

@@ -1,0 +1,10 @@
+# Alerts are grouped and shown at http://localhost:9093. No email or Slack: local demo.
+route:
+  receiver: default
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: default
