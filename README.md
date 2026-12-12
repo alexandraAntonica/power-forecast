@@ -42,7 +42,7 @@ git clone https://github.com/alexandraAntonica/power-forecast.git
 cd power-forecast
 uv sync
 uv run pre-commit install
-mkdir -p data models   # not in git; the pipeline writes here
+mkdir -p data models 
 ```
 
 ## Environments
@@ -110,6 +110,21 @@ The API is on http://localhost:8001. To deploy a new model, rebuild the serving 
 `kubectl rollout restart deployment power-forecast-api`. Remove everything with `kubectl delete -f deploy/k8s`.
 
 ## Use the API
+
+`demo/request_example.py` is a request template: each request field is a flag, it sends one real day of
+meter data and prints the forecast and the advice.
+
+```bash
+uv run python demo/request_example.py --appliance dishwasher
+uv run python demo/request_example.py --appliance tumble_dryer --deadline 2010-03-02T23:00
+uv run python demo/request_example.py --appliance washing_machine --hours 1 --power-kw 2.0 --subscribed-kva 9
+uv run python demo/request_example.py --url http://localhost:8001 --at 2009-12-24T20:00   # Kubernetes API
+```
+
+Flags: `--appliance`, `--deadline`, `--hours`, `--power-kw`, `--subscribed-kva` (request fields; only the ones given
+are sent), `--at` (forecast from this hour), `--url` (default: the Compose API on port 8000).
+The readings come from `data/raw/` (run `make pipeline` once, or just the download step:
+`uv run python -m power_forecast.pipeline download`); without that file a made-up daily pattern is sent.
 
 | Endpoint | |
 |---|---|
