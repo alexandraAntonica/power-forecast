@@ -31,7 +31,7 @@ def quiet(hours: int = 24) -> pd.DataFrame:
     return forecast([1.0] * hours)
 
 
-# ---------- building blocks ----------
+# building blocks
 
 
 @pytest.mark.parametrize(
@@ -65,7 +65,7 @@ def test_run_cost_charges_the_last_partial_hour_pro_rata() -> None:
     assert run_cost(datetime(2010, 3, 2, 21, 0), washer, HOUSEHOLD) == pytest.approx(0.4 + 0.1)
 
 
-# ---------- advice ----------
+# advice
 
 
 def test_cheapest_is_the_earliest_offpeak_start() -> None:
