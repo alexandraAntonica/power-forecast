@@ -2,13 +2,13 @@
 
 Pipeline:
 
-1. ``read_raw``                 read the ``;``-separated file; ``?`` becomes null
-2. ``parse_timestamps``         join ``Date`` + ``Time`` into one ``ts`` column
-3. ``validate``                 drop duplicate timestamps, null impossible values
-4. ``add_minute_columns``       unmetered load and power factor
-5. ``aggregate_hourly``         minute -> hour
-6. ``apply_min_valid_minutes``  empty the values of hours with too little data (D22)
-7. ``complete_hourly_timeline`` add a row for every missing hour
+1. read_raw                   read the ';'-separated file; '?' becomes null
+2. parse_timestamps           join 'Date' + 'Time' into one 'ts' column
+3. validate                   drop duplicate timestamps, null impossible values
+4. add_minute_columns         unmetered load and power factor
+5. aggregate_hourly           minute -> hour
+6. apply_min_valid_minutes    empty the values of hours with too little data
+7. complete_hourly_timeline   add a row for every missing hour
 """
 
 import logging
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 RAW_TIMESTAMP_FORMAT = "d/M/yyyy HH:mm:ss"
 MINUTES_PER_HOUR = 60
-WH_PER_KW_MINUTE = 1000 / MINUTES_PER_HOUR
+WH_PER_KW_MINUTE = 1000 / MINUTES_PER_HOUR  # running 1 kW for one minute produces 1000/60 Wh
 
 ACTIVE_POWER = "Global_active_power"  # kW, averaged over the minute
 REACTIVE_POWER = "Global_reactive_power"  # kVAr
@@ -58,7 +58,7 @@ HOURLY_VALUE_COLUMNS = (
 
 @dataclass(frozen=True)
 class PreprocessingConfig:
-    """Settings for preprocessing. The defaults are the project's decisions (D22, D27)."""
+    """Settings for preprocessing."""
 
     min_valid_minutes: int = 45
     min_voltage: float = 180.0
@@ -76,28 +76,45 @@ def parse_timestamps(df: DataFrame) -> DataFrame:
     return df.withColumn("ts", ts).drop("Date", "Time").filter(F.col("ts").isNotNull())
 
 
-def validate(df: DataFrame, config: PreprocessingConfig) -> DataFrame:
-    """Keep one row per timestamp and set physically impossible values to null.
+def keep_fullest_row(df: DataFrame) -> DataFrame:
+    """Keep one row per timestamp: the one with the most filled-in values (ties: highest active power)."""
+    # Count the measurements each row has
+    filled_count = F.lit(0)
+    for name in MEASUREMENT_COLUMNS:
+        filled_count = filled_count + F.col(name).isNotNull().cast("int")
 
-    Duplicates can appear when clocks go back in October. Of several rows with the same
-    timestamp, the one with the most filled-in values is kept (ties: highest active power),
-    so the choice is deterministic and a valid reading beats an empty one.
-    """
-    filled = sum((F.col(name).isNotNull().cast("int") for name in MEASUREMENT_COLUMNS), F.lit(0))
-    best_first = Window.partitionBy("ts").orderBy(filled.desc(), F.col(ACTIVE_POWER).desc_nulls_last())
-    df = df.withColumn("_rank", F.row_number().over(best_first)).filter(F.col("_rank") == 1).drop("_rank")
-    checked = [F.when(F.col(name) >= 0, F.col(name)).alias(name) for name in NON_NEGATIVE_COLUMNS]
-    voltage = F.when(F.col(VOLTAGE).between(config.min_voltage, config.max_voltage), F.col(VOLTAGE))
-    return df.select("ts", *checked, voltage.alias(VOLTAGE))
+    # Within each timestamp, number the rows from best to worst and keep number 1.
+    best_first = Window.partitionBy("ts").orderBy(filled_count.desc(), F.col(ACTIVE_POWER).desc_nulls_last())
+    ranked = df.withColumn("rank", F.row_number().over(best_first))
+    return ranked.filter(F.col("rank") == 1).drop("rank")
+
+
+def null_impossible_values(df: DataFrame, config: PreprocessingConfig) -> DataFrame:
+    """Set physically impossible values to null: negative readings, and voltage outside the allowed range."""
+    columns = [F.col("ts")]
+    for name in NON_NEGATIVE_COLUMNS:
+        # F.when without .otherwise() gives null when the condition is false.
+        columns.append(F.when(F.col(name) >= 0, F.col(name)).alias(name))
+
+    plausible_voltage = F.col(VOLTAGE).between(config.min_voltage, config.max_voltage)
+    columns.append(F.when(plausible_voltage, F.col(VOLTAGE)).alias(VOLTAGE))
+    return df.select(*columns)
+
+
+def validate(df: DataFrame, config: PreprocessingConfig) -> DataFrame:
+    """Keep one row per timestamp and set physically impossible values to null."""
+    return null_impossible_values(keep_fullest_row(df), config)
 
 
 def add_minute_columns(df: DataFrame) -> DataFrame:
     """Add per-minute columns that can only be computed before aggregating to hours."""
-    power, reactive = F.col(ACTIVE_POWER), F.col(REACTIVE_POWER)
-    apparent = F.sqrt(power * power + reactive * reactive)
+    active, reactive = F.col(ACTIVE_POWER), F.col(REACTIVE_POWER)
+    apparent = F.sqrt(active * active + reactive * reactive)
     metered_wh = F.col(KITCHEN) + F.col(LAUNDRY) + F.col(HEATER)
-    return df.withColumn("unmetered_wh", power * WH_PER_KW_MINUTE - metered_wh).withColumn(
-        "power_factor", F.when(apparent > 0, power / apparent)
+    return df.withColumn("unmetered_wh", active * WH_PER_KW_MINUTE - metered_wh).withColumn(
+        "power_factor",
+        F.when(apparent > 0, active / apparent),
+        # the power factor is the share of useful power (active) over total power (apparent)
     )
 
 
@@ -107,22 +124,22 @@ def _wh_per_hour(name: str) -> Column:
 
 
 def aggregate_hourly(df: DataFrame) -> DataFrame:
-    """Aggregate minutes to hours. Energy is mean kW x 1 h (D22), not a sum of minutes."""
+    """Aggregate minutes to hours. Energy is mean kW x 1 h."""
     return df.groupBy(F.date_trunc("hour", F.col("ts")).alias("ts")).agg(
-        F.avg(ACTIVE_POWER).alias("energy_kwh"),
-        F.max(ACTIVE_POWER).alias("peak_kw"),
-        F.count(ACTIVE_POWER).alias("valid_minutes"),
-        _wh_per_hour(KITCHEN).alias("kitchen_wh"),
-        _wh_per_hour(LAUNDRY).alias("laundry_wh"),
-        _wh_per_hour(HEATER).alias("heater_wh"),
-        _wh_per_hour("unmetered_wh").alias("unmetered_wh"),
-        F.avg("power_factor").alias("power_factor_mean"),
-        F.avg(VOLTAGE).alias("voltage_mean"),
+        F.avg(ACTIVE_POWER).alias("energy_kwh"),  # energy used in one hour
+        F.max(ACTIVE_POWER).alias("peak_kw"),  # peak power in the hour
+        F.count(ACTIVE_POWER).alias("valid_minutes"),  # how many minutes have a value
+        _wh_per_hour(KITCHEN).alias("kitchen_wh"),  # kitchen energy in Wh
+        _wh_per_hour(LAUNDRY).alias("laundry_wh"),  # laundry energy in Wh
+        _wh_per_hour(HEATER).alias("heater_wh"),  # heater energy in Wh
+        _wh_per_hour("unmetered_wh").alias("unmetered_wh"),  # rest of the house energy in Wh
+        F.avg("power_factor").alias("power_factor_mean"),  # mean power factor in the hour
+        F.avg(VOLTAGE).alias("voltage_mean"),  # mean voltage in the hour
     )
 
 
 def apply_min_valid_minutes(df: DataFrame, minimum: int) -> DataFrame:
-    """Set every value of an hour with fewer than ``minimum`` valid minutes to null (D22)."""
+    """Set every value of an hour with fewer than 'minimum' valid minutes to null."""
     enough = F.col("valid_minutes") >= minimum
     values = [F.when(enough, F.col(name)).alias(name) for name in HOURLY_VALUE_COLUMNS]
     return df.select("ts", "valid_minutes", *values)
