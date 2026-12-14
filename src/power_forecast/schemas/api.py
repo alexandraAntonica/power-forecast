@@ -18,6 +18,7 @@ class Reading(BaseModel):
     """One minute of meter data, with the same measurements as the dataset. Missing values are null."""
 
     model_config = ConfigDict(extra="forbid")
+    # configDict is a dict with fixed set of allowed keys; here it forbids extra fields not defined in the model
 
     ts: datetime
     global_active_power: NonNegativeFloat | None = None  # kW
@@ -32,7 +33,7 @@ class Reading(BaseModel):
 
 
 class ForecastRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid")  # don't allow the user to send extra fields
 
     readings: list[Reading] = Field(min_length=MIN_READINGS, max_length=MAX_READINGS)
 

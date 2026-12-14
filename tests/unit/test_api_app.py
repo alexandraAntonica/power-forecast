@@ -183,6 +183,7 @@ def test_metrics_count_requests_but_not_probes(client: FlaskClient) -> None:
     client.post("/forecast", json=body())
     client.get("/health")
     client.get("/ready")
+    client.get("/favicon.ico")
 
     text = metrics_text(client)
 
@@ -190,6 +191,7 @@ def test_metrics_count_requests_but_not_probes(client: FlaskClient) -> None:
     assert 'path="/forecast"' in text
     assert 'path="/health"' not in text
     assert 'path="/ready"' not in text
+    assert 'path="/favicon.ico"' not in text
     assert 'power_forecast_model_info{model="2026-12-11T19-00-00"} 1.0' in text
     assert "power_forecast_baseline_forecasts_total 0.0" in text
 
@@ -214,3 +216,29 @@ def test_metrics_count_advice_outcomes(settings: Settings) -> None:
 
     assert 'power_forecast_advice_total{outcome="recommended"} 1.0' in metrics_text(safe)
     assert 'power_forecast_advice_total{outcome="no_safe_start"} 1.0' in metrics_text(unsafe)
+
+
+def test_metrics_add_up_the_estimated_savings(client: FlaskClient) -> None:
+    first = client.post("/advise", json=body(appliance="tumble_dryer")).json
+    second = client.post("/advise", json=body(appliance="dishwasher")).json
+
+    text = metrics_text(client)
+
+    expected = first["saving_eur"] + second["saving_eur"]
+    line = next(line for line in text.splitlines() if line.startswith("power_forecast_estimated_savings_eur_total "))
+    assert float(line.split()[1]) == pytest.approx(expected)
+    assert expected > 0
+
+
+def test_metrics_ignore_negative_or_missing_savings(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    from power_forecast.scheduler.advise import Advice
+
+    client = create_app(FakeService(), settings).test_client()  # type: ignore[arg-type]
+    costs_more_than_now = Advice(FROM, FROM + timedelta(hours=2), cost_eur=0.9, cost_if_now_eur=0.6)
+    monkeypatch.setattr(api_module, "advise", lambda *args: costs_more_than_now)
+
+    response = client.post("/advise", json=body(appliance="tumble_dryer"))
+
+    assert response.status_code == 200
+    assert response.json["saving_eur"] == pytest.approx(-0.3)
+    assert "power_forecast_estimated_savings_eur_total 0.0" in metrics_text(client)

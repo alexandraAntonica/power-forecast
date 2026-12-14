@@ -146,7 +146,9 @@ def apply_min_valid_minutes(df: DataFrame, minimum: int) -> DataFrame:
 
 
 def complete_hourly_timeline(df: DataFrame) -> DataFrame:
-    """Add an empty row for every missing hour between the first and last hour."""
+    """Add an empty row for every missing hour between the first and last hour.
+    Need this to ensure that the hourly timeline is continuous, even if some hours have no data.
+    """
     bounds = df.agg(F.min("ts").alias("first_hour"), F.max("ts").alias("last_hour"))
     every_hour = bounds.select(F.explode(F.sequence("first_hour", "last_hour", F.expr("INTERVAL 1 HOUR"))).alias("ts"))
     return every_hour.join(df, on="ts", how="left").fillna(0, subset=["valid_minutes"]).orderBy("ts")
@@ -168,10 +170,7 @@ def preprocess(
     output_path: Path | str,
     config: PreprocessingConfig | None = None,
 ) -> DataFrame:
-    """Read the raw file, build the hourly table, write it as Parquet and return it.
-
-    Not read back from disk: on Docker Desktop a new file can take a moment to become visible.
-    """
+    """Read the raw file, build the hourly table, write it as Parquet and return it."""
     hourly = minutes_to_hourly(parse_timestamps(read_raw(spark, raw_path)), config)
     hourly.write.mode("overwrite").parquet(str(output_path))
     logger.info("Wrote hourly table to %s", output_path)

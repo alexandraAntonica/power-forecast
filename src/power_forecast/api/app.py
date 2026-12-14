@@ -83,16 +83,22 @@ def create_app(service: ForecastService | None = None, settings: Settings | None
         service = ForecastService.from_settings(settings, get_spark(settings.spark, "power-forecast-api"))
     app = Flask(__name__)
 
-    # Metrics: one registry per app, so tests can build several apps.
+    # Metrics: one registry per app, so tests can build several apps. Probes and the browser's
+    # automatic /favicon.ico request are not counted.
     registry = CollectorRegistry()
     metrics = PrometheusMetrics(
-        app, registry=registry, defaults_prefix="power_forecast", excluded_paths=["/health", "/ready"]
+        app, registry=registry, defaults_prefix="power_forecast", excluded_paths=["/health", "/ready", "/favicon.ico"]
     )
     metrics.info("power_forecast_model_info", "Model that answers forecasts", model=service.model_name)
     baseline_forecasts = Counter(
         "power_forecast_baseline_forecasts", "Forecasts answered by the baseline instead of a model", registry=registry
     )
     advice_outcomes = Counter("power_forecast_advice", "Advice requests by outcome", ["outcome"], registry=registry)
+    estimated_savings = Counter(
+        "power_forecast_estimated_savings_eur",
+        "Estimated euros saved by starting at the advised time instead of now",
+        registry=registry,
+    )
 
     def run_forecast(readings: list[Reading]) -> Forecast:
         result = service.forecast(readings)
@@ -124,6 +130,9 @@ def create_app(service: ForecastService | None = None, settings: Settings | None
         result = run_forecast(body.readings)
         advice = advise(result.frame[["target_ts", "peak_p90"]], appliance, household, body.deadline)
         advice_outcomes.labels(outcome="recommended" if advice.start else "no_safe_start").inc()
+        # A counter only goes up; the saving is negative when starting now would overload the breaker.
+        if advice.saving_eur is not None and advice.saving_eur > 0:
+            estimated_savings.inc(advice.saving_eur)
         response = AdviseResponse(
             appliance=body.appliance,
             start=advice.start,
