@@ -17,8 +17,7 @@ def _no_time_zone(value: datetime | None) -> datetime | None:
 class Reading(BaseModel):
     """One minute of meter data, with the same measurements as the dataset. Missing values are null."""
 
-    model_config = ConfigDict(extra="forbid")
-    # configDict is a dict with fixed set of allowed keys; here it forbids extra fields not defined in the model
+    model_config = ConfigDict(extra="forbid")  # unknown fields are rejected, not ignored
 
     ts: datetime
     global_active_power: NonNegativeFloat | None = None  # kW

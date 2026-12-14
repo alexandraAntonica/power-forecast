@@ -3,7 +3,7 @@
 Steps, in order: ``download`` -> ``preprocess`` -> ``features`` -> ``train`` (or ``all``). Each step reads the
 previous step's output from disk and writes its own, so a failed step can be rerun on its own.
 All paths come from the settings of the current ``APP_ENV``. Airflow runs each step as one task
-in the trainer image; locally, ``make dataset`` runs them all.
+in the project's Docker image; locally, ``make pipeline`` runs them all.
 """
 
 import argparse

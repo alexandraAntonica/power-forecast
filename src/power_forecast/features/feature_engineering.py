@@ -60,7 +60,7 @@ def add_recent_features(hourly: DataFrame) -> DataFrame:
     last_24h = by_time.rowsBetween(-(ROLLING_HOURS - 1), Window.currentRow)
     return (
         hourly.withColumn("energy_lag_1h", F.col("energy_kwh"))  # energy used in the hour that just ended
-        # energy used one andtwo hours ago
+        # energy used one and two hours ago
         .withColumn("energy_lag_2h", F.lag("energy_kwh", 1).over(by_time))
         .withColumn("energy_lag_3h", F.lag("energy_kwh", 2).over(by_time))
         # Peak power in the hour that just ended

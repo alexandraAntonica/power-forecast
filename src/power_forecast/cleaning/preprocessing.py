@@ -111,10 +111,9 @@ def add_minute_columns(df: DataFrame) -> DataFrame:
     active, reactive = F.col(ACTIVE_POWER), F.col(REACTIVE_POWER)
     apparent = F.sqrt(active * active + reactive * reactive)
     metered_wh = F.col(KITCHEN) + F.col(LAUNDRY) + F.col(HEATER)
+    # The power factor is the share of useful power (active) in the total power (apparent).
     return df.withColumn("unmetered_wh", active * WH_PER_KW_MINUTE - metered_wh).withColumn(
-        "power_factor",
-        F.when(apparent > 0, active / apparent),
-        # the power factor is the share of useful power (active) over total power (apparent)
+        "power_factor", F.when(apparent > 0, active / apparent)
     )
 
 

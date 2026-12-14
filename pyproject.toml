@@ -1,7 +1,7 @@
 [project]
 name = "power-forecast"
 version = "0.1.0"
-description = "Add your description here"
+description = "Day-ahead household electricity forecasts and appliance scheduling advice, served as an HTTP API"
 license = "Apache-2.0"
 readme = "README.md"
 authors = [

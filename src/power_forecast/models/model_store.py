@@ -1,4 +1,4 @@
-"""Versioned model folders and the ``latest`` pointer (D15).
+"""Versioned model folders and the ``latest`` pointer.
 
 ::
 

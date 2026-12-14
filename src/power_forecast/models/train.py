@@ -1,4 +1,4 @@
-"""Train, select and evaluate the quantile forecaster (D26).
+"""Train, select and evaluate the quantile forecaster.
 
 1. Split the feature table by target hour: training before ``train_end``, validation until
    ``validation_end``, test after. Rows without a target are dropped.
