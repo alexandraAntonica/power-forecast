@@ -1,7 +1,4 @@
-"""Write the API's forecast and advice as a small HTML page (used by ``request_example.py --html``).
-
-Standard library only: the charts are plain SVG, so the page works offline.
-"""
+"""Write the API's forecast and advice as a small HTML page (used by ``request_example.py --html``)."""
 
 import html
 import json
