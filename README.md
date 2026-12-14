@@ -119,6 +119,7 @@ uv run python demo/request_example.py --appliance dishwasher
 uv run python demo/request_example.py --appliance tumble_dryer --deadline 2010-03-02T23:00
 uv run python demo/request_example.py --appliance washing_machine --hours 1 --power-kw 2.0 --subscribed-kva 9
 uv run python demo/request_example.py --url http://localhost:8001 --at 2009-12-24T20:00   # Kubernetes API
+uv run python demo/request_example.py --appliance dishwasher --html   # also open the answer in the browser
 ```
 
 Flags: `--appliance`, `--deadline`, `--hours`, `--power-kw`, `--subscribed-kva` (request fields; only the ones given

@@ -4,6 +4,7 @@
     uv run python demo/request_example.py --appliance tumble_dryer --deadline 2010-03-02T23:00
     uv run python demo/request_example.py --appliance washing_machine --hours 1 --power-kw 2.0 --subscribed-kva 9
     uv run python demo/request_example.py --url http://localhost:8001 --at 2009-12-24T20:00
+    uv run python demo/request_example.py --appliance dishwasher --html     # also show the answer in the browser
 
 The readings are the 26 hours before --at, taken from the raw dataset (run `make pipeline` or the
 download step once to get it); without the file, a made-up daily pattern is sent instead.
@@ -13,11 +14,15 @@ import argparse
 import json
 import urllib.error
 import urllib.request
+import webbrowser
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from answer_page import write_page  # demo/answer_page.py, next to this script
+
 RAW_FILE = Path("data/raw/household_power_consumption.txt")
+HTML_PAGE = Path("data/answer.html")
 FIELDS = [
     "global_active_power",
     "global_reactive_power",
@@ -77,6 +82,7 @@ def main() -> None:
     parser.add_argument("--hours", type=float, help="run length in hours, instead of the configured one")
     parser.add_argument("--power-kw", type=float, help="appliance power in kW, instead of the configured one")
     parser.add_argument("--subscribed-kva", type=int, help="subscribed power: 3, 6, 9, 12, 15, 18, 24, 30 or 36")
+    parser.add_argument("--html", action="store_true", help=f"also write the answer to {HTML_PAGE} and open it")
     args = parser.parse_args()
 
     end = datetime.fromisoformat(args.at)
@@ -112,6 +118,11 @@ def main() -> None:
         print(f"  saving EUR {advice['saving_eur']:.2f}")
     for rejected in advice["rejected"][:5]:
         print(f"  rejected {rejected['start']}: {rejected['reason']}")
+
+    if args.html:
+        page = write_page(HTML_PAGE, {"at": args.at, **options}, forecast, advice)
+        print(f"\nAnswer page: {page.resolve()}")
+        webbrowser.open(page.resolve().as_uri())
 
 
 if __name__ == "__main__":
