@@ -1,3 +1,4 @@
+# tell Grafana where to get the data from (Prometheus)
 apiVersion: 1
 datasources:
   - name: Prometheus

@@ -20,7 +20,7 @@ from power_forecast.config.settings import ApplianceSettings, HouseholdSettings,
 ONE_HOUR = timedelta(hours=1)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True)  # a class that holds data and is immutable - doesn't allow modification after creation
 class Rejection:
     start: datetime
     reason: str
@@ -33,9 +33,10 @@ class Advice:
     cost_eur: float | None
     cost_if_now_eur: float | None
     rejected: list[Rejection] = field(default_factory=list)
+    # field because each instance needs one separate list to avoid sharing a mutable default across instances
     reason: str | None = None  # why there is no recommendation
 
-    @property
+    @property  # allow saving_eur to be accessed like an attribute rather than a method, e.g. advice.saving_eur
     def saving_eur(self) -> float | None:
         if self.cost_eur is None or self.cost_if_now_eur is None:
             return None
@@ -50,6 +51,7 @@ def is_offpeak(moment: time, window: OffPeakWindow) -> bool:
 
 
 def price_eur_per_kwh(hour_start: datetime, household: HouseholdSettings) -> float:
+    """Determine the electricity price for the given hour based on off-peak and peak rates."""
     prices = household.price_eur_per_kwh
     return prices.offpeak if is_offpeak(hour_start.time(), household.offpeak) else prices.peak
 
@@ -73,7 +75,7 @@ def breaker_problem(
 ) -> str | None:
     """Why this start is unsafe, or None if every hour of the run stays within the subscribed power."""
     for hour in hours_touched(start, appliance.hours):
-        peak = peak_p90.get(hour)
+        peak = peak_p90.get(hour)  # lookup the peak for this hour
         if peak is None or pd.isna(peak):
             return f"{hour:%H:%M}: no forecast for this hour"
         if peak + appliance.power_kw > household.subscribed_kva:

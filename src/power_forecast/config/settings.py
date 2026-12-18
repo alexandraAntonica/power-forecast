@@ -136,7 +136,9 @@ class Settings(BaseSettings):
         return init_settings, env_settings, YamlConfigSettingsSource(settings_cls, yaml_file=path)
 
 
-@lru_cache(maxsize=1)
+@lru_cache(
+    maxsize=1
+)  # "LRU" means Least Recently Used: when the cache is full, the oldest unused result is thrown out.
 def get_settings() -> Settings:
     """Load and validate the settings once per process."""
     return Settings()

@@ -1,3 +1,4 @@
+# tell Grafana where to find the dashboard JSON files and load all of them
 apiVersion: 1
 providers:
   - name: power-forecast

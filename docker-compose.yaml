@@ -30,23 +30,31 @@ services:
       - ./pipelines:/opt/airflow/dags
       - /var/run/docker.sock:/var/run/docker.sock  # lets Airflow start containers of the power-forecast image
     healthcheck:
+    # CMD-SHELL - run the command in a shell
+    # curl --fail - request Airflow readiness endpoint and fail if not reachable
+    # || exit 1 - exit with status 1 if the previous command fails
       test: ["CMD-SHELL", "curl --fail http://localhost:8080/api/v2/monitor/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 60s
+      start_period: 60s # don't count the failures in the first 60s, allow the service to start up
 
   prometheus:
     image: prom/prometheus:v3.5.0
     ports:
       - "9090:9090"
     volumes:
-      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro # config file
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro # alert rules
     depends_on:
       - alertmanager
     healthcheck:
+      # CMD - run the command without a shell
+      # wget - request Prometheus readiness endpoint
+      # --spider - check if the URL exists without downloading it
+      # -q - quiet mode, no output
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/ready"]
+      # interval - how often to run the health check
       interval: 10s
       retries: 5
 
@@ -66,7 +74,7 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "true"  # view the dashboard without logging in
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/power-forecast.json
-    volumes:
+    volumes: # the provisioning (prometheus datasource and dashboards location) and actual JSON dashboards for Grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:

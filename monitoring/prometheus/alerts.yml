@@ -1,7 +1,7 @@
 groups:
   - name: power-forecast-api
     rules:
-      - alert: ApiDown
+      - alert: ApiDown # no response from the API
         expr: up{job="api"} == 0
         for: 1m
         labels:
@@ -10,7 +10,7 @@ groups:
           summary: "The API is down"
           description: "Prometheus could not reach {{ $labels.instance }} for 1 minute."
 
-      - alert: ApiServerErrors
+      - alert: ApiServerErrors # API returns 5xx server errors
         expr: sum(rate(power_forecast_http_request_total{status=~"5.."}[1m])) > 0
         for: 1m
         labels:
@@ -30,7 +30,7 @@ groups:
           summary: "Forecasts are slow"
           description: "95% of /forecast and /advise requests take up to {{ $value | humanize }} s (limit 5 s)."
 
-      - alert: BaselineFallback
+      - alert: BaselineFallback 
         expr: increase(power_forecast_baseline_forecasts_total[10m]) > 0
         labels:
           severity: warning

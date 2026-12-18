@@ -37,7 +37,10 @@ def download_file(
             logger.warning("Cached file %s is corrupt; downloading again", dest)
             dest.unlink()
 
+    # also create parent directories if they don't exist and show no errors if they already exist
     dest.parent.mkdir(parents=True, exist_ok=True)
+    # create a temporary file path for the download to avoid incomplete files being mistaken as complete
+    # fault tolerance: if the download is interrupted, the incomplete file won't be mistaken as complete
     tmp = dest.with_suffix(dest.suffix + ".part")
 
     for attempt in range(1, retries + 1):

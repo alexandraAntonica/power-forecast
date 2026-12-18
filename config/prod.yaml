@@ -10,7 +10,7 @@ paths:
   models: /app/models
 
 spark:
-  master: "local[*]"
+  master: "local[*]" # use all available cores for local execution
   driver_memory: 4g
   shuffle_partitions: 8
 

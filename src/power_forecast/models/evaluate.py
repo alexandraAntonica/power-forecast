@@ -68,5 +68,7 @@ def evaluate_point_forecast(predicted: pd.DataFrame, actuals: pd.DataFrame) -> d
 
 def mae_by_horizon(actual: pd.Series, predicted: pd.Series, horizon: pd.Series) -> dict[str, float]:
     """MAE for each horizon (keys are strings so the result is valid JSON)."""
+    # calculate absolute errors for each test row grouped by horizon
     errors = pd.Series(np.abs(actual.to_numpy() - predicted.to_numpy()), index=horizon.to_numpy())
+    # return a dict mapping each horizon to its mean absolute error
     return {str(h): float(e) for h, e in errors.groupby(level=0).mean().sort_index().items()}

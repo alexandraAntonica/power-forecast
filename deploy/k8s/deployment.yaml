@@ -19,9 +19,11 @@ spec:
         - name: api
           image: power-forecast-serving:latest
           imagePullPolicy: Never  # use the local image built with serving.Dockerfile (no registry)
+          # registry is the shared served of docker images like Docker Hub, but here we use the 
+          #local image built with serving.Dockerfile, so we set imagePullPolicy to Never
           ports:
             - containerPort: 8000
-          env:
+          env: # set 2 env vars: which config to use and Spark driver memory
             - name: APP_ENV
               value: prod
             - name: PF_SPARK__DRIVER_MEMORY

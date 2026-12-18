@@ -62,6 +62,9 @@ def test_rolling_statistics_cover_the_last_24_hours(spark: SparkSession) -> None
 
 
 def test_constant_series_has_zero_spread(spark: SparkSession) -> None:
+    # checks the rolling 24-hour features on the simplest possible input: a household that uses exactly
+    # the same energy every hour
+    # a constant series should have zero standard deviation over the rolling window
     df = hourly_df(spark, 24, energy_kwh=dict.fromkeys(range(24), 1.5))
 
     row = row_at(add_recent_features(df), 23)

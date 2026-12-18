@@ -10,7 +10,7 @@ paths:
   models: data/test/models
 
 spark:
-  master: "local[1]"
+  master: "local[1]" # use only one core for testing
   driver_memory: 1g
   shuffle_partitions: 1
 
